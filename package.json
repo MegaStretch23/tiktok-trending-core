@@ -1,0 +1,12 @@
+{
+  "name": "tiktok-trending-core",
+  "version": "0.1.0",
+  "description": "Minimal CLI/library for TikTok Creative Center trending hashtags, sounds and creators. Open-source core of the tiktok-trending-scraper Apify Actor.",
+  "type": "module",
+  "main": "src/index.js",
+  "bin": { "tiktok-trending": "bin/tiktok-trending.js" },
+  "scripts": { "test": "node --test test/" },
+  "engines": { "node": ">=18" },
+  "license": "MIT",
+  "keywords": ["tiktok", "tiktok-trends", "trending-hashtags", "trending-sounds", "creative-center", "apify"]
+}
