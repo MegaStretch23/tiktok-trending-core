@@ -1,22 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildUrl, fetchTrending, TrendError } from '../src/index.js';
+import { collect, fetchHashtags } from '../src/index.js';
 
-// Fixtures below are hand-written to exercise the field mapping; they are NOT TikTok output.
-const fake = (body) => async () => ({ status: 200, json: async () => body });
+// Hand-written fixtures, not TikTok output.
+const item = (id, name) => ({ hashtagID: id, hashtagName: name, rankIndex: 1, vv: 900, publishCnt: 9, industryIDs: [19000000000],
+    popularityCurve: [{ timestamp: '1797379200', value: 8.7179 }], topCreators: [{ creatorRank: 1, handleName: 'h' + id, nickname: '', ttUID: 'u' + id, followedCnt: 5 }] });
+const answer = (body, status = 200) => ({ ok: status < 400, status, text: async () => JSON.stringify(body) });
+const good = (items) => answer({ BaseResp: { StatusCode: 0 }, items });
+const base = { countryCode: 'US', period: 7, industries: [], categories: ['hashtags', 'creators'], limit: 20 };
 
-test('buildUrl carries country, period, limit', () => {
-  const u = new URL(buildUrl('hashtags', { countryCode: 'GB', period: 30, limit: 5 }));
-  assert.equal(u.searchParams.get('country_code'), 'GB');
-  assert.equal(u.searchParams.get('period'), '30');
-  assert.equal(u.searchParams.get('limit'), '5');
+test('views and posts are not swapped, one row per hashtag and creator', async () => {
+    const { rows, failures } = await collect({ ...base, industries: ['19000000000'] }, async () => good([item('1', 'a')]));
+    assert.equal(failures.length, 0); assert.equal(rows.length, 2);
+    assert.equal(rows[0].viewCount, 900); assert.equal(rows[0].videoCnt, 9);
+    assert.deepEqual(rows[0].industries, ['Pets']); assert.equal(rows[0].popularityCurve[0].date, '2026-12-16');
+    assert.equal(rows[1].url, 'https://www.tiktok.com/@h1'); assert.equal(rows[1].name, 'h1');
 });
-
-test('normalizes a hashtag list', async () => {
-  const rows = await fetchTrending('hashtags', { limit: 1 }, fake({ data: { list: [{ hashtag_name: 'x', publish_cnt: 9, video_cnt: 3, rank_change: 2 }] } }));
-  assert.equal(rows[0].name, 'x'); assert.equal(rows[0].viewCount, 9); assert.equal(rows[0].rank, 1);
+test('industry goes out as a number', async () => {
+    const sent = [];
+    await collect({ ...base, industries: ['19000000000'] }, async (_u, o) => { sent.push(JSON.parse(o.body).industryID); return good([item('1', 'a')]); });
+    assert.deepEqual(sent, [undefined, 19000000000]);
 });
-
-test('refusal is an error, never an empty success', async () => {
-  await assert.rejects(fetchTrending('sounds', {}, fake({ code: 40101, msg: 'no permission' })), TrendError);
+test('a refusal and an empty list are both named, never a silent success', async () => {
+    await assert.rejects(fetchHashtags(base, async () => answer({ code: 40101, msg: 'no permission' })), /no permission/);
+    const { rows, failures } = await collect(base, async () => good([]));
+    assert.equal(rows.length, 0); assert.match(failures[0], /lists nothing/);
 });
